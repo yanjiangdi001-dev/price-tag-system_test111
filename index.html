@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>价签清晰度检测系统</title>
+<style>
+:root {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f7f7f5;
+  --border-secondary: #d1d0cb;
+  --border-tertiary: #e8e6dc;
+  --text-primary: #1a1a19;
+  --text-secondary: #6b6a64;
+  --text-tertiary: #9c9b94;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+.container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 10px; }
+.header-title { display: flex; align-items: center; gap: 10px; }
+.header-title h1 { font-size: 19px; font-weight: 600; margin: 0; }
+.tag-pill { font-size: 12px; color: var(--text-secondary); padding: 2px 10px; border: 1px solid var(--border-tertiary); border-radius: 20px; }
+.header-actions { display: flex; gap: 8px; }
+
+#upload-zone {
+  border: 1.5px dashed var(--border-secondary);
+  border-radius: var(--radius-lg);
+  padding: 3rem 1.5rem;
+  text-align: center;
+  cursor: pointer;
+  background: var(--bg-secondary);
+  transition: border-color 0.2s, background 0.2s;
+  user-select: none;
+}
+#upload-zone:hover, #upload-zone.drag-over { border-color: #378ADD; background: #E6F1FB; }
+#upload-zone svg { display: block; margin: 0 auto 14px; }
+#upload-zone p.main { font-size: 16px; font-weight: 500; margin: 0 0 6px; }
+#upload-zone p.sub { font-size: 13px; color: var(--text-secondary); margin: 0; }
+
+.threshold-box {
+  display: flex; align-items: center; gap: 12px; margin-top: 1.2rem;
+  background: var(--bg-secondary); border-radius: var(--radius-md);
+  padding: 12px 16px; font-size: 13px; color: var(--text-secondary); flex-wrap: wrap;
+}
+.threshold-box input[type=range] { flex: 1; min-width: 140px; }
+.threshold-box .val { font-size: 14px; font-weight: 600; color: var(--text-primary); min-width: 48px; text-align: right; }
+
+.summary-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 1.4rem; }
+.summary-card { background: var(--bg-secondary); border-radius: var(--radius-md); padding: 16px; text-align: center; }
+.summary-label { font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }
+.summary-val { font-size: 26px; font-weight: 600; }
+
+.filter-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 1.4rem; }
+.filter-btn {
+  font-size: 13px; padding: 6px 16px; border: 1px solid var(--border-secondary);
+  border-radius: 20px; background: transparent; cursor: pointer; color: var(--text-secondary);
+  transition: all 0.15s;
+}
+.filter-btn.active, .filter-btn:hover { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--text-secondary); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 1.6rem; }
+.card { background: var(--bg-primary); border: 1px solid var(--border-tertiary); border-radius: var(--radius-lg); overflow: hidden; }
+.img-wrap { position: relative; width: 100%; height: 160px; overflow: hidden; background: #000; }
+.img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.crop-box { position: absolute; border: 2px solid; box-shadow: 0 0 0 1px rgba(255,255,255,0.5); }
+.card-body { padding: 12px 14px 14px; }
+.card-name { font-size: 13px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 10px; }
+.badge {
+  font-size: 13px; font-weight: 500; padding: 4px 12px; border-radius: 20px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.badge-clear { background: #EAF3DE; color: #27500A; }
+.badge-blur { background: #FCEBEB; color: #791F1F; }
+.badge-misplaced { background: #FAEEDA; color: #633806; }
+.badge-occluded { background: #F0E5FA; color: #4B1F79; }
+.crop-thumb { width: 72px; height: 54px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border-tertiary); flex-shrink: 0; background: #000; }
+.crop-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.result-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.score-mini { font-size: 12px; color: var(--text-secondary); margin-top: 8px; line-height: 1.5; }
+.loading-text { font-size: 13px; color: var(--text-secondary); padding: 10px 0; display: flex; align-items: center; gap: 8px; }
+.error-text { font-size: 12px; color: #a32d2d; padding: 6px 0; }
+.spinner { width: 16px; height: 16px; border: 2px solid var(--border-tertiary); border-top-color: #378ADD; border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.action-btn {
+  font-size: 13px; padding: 7px 16px; border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-md); background: transparent; cursor: pointer;
+  color: var(--text-primary); display: flex; align-items: center; gap: 6px;
+}
+.action-btn:hover { background: var(--bg-secondary); }
+.action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.empty-filter { display: none; text-align: center; padding: 3rem; color: var(--text-secondary); font-size: 14px; }
+.api-warning {
+  display: none; background: #FAEEDA; color: #633806; border-radius: var(--radius-md);
+  padding: 10px 16px; font-size: 13px; margin-top: 1rem;
+}
+
+footer { margin-top: 3rem; text-align: center; font-size: 12px; color: var(--text-tertiary); }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <div class="header-title">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#378ADD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2.59 12.58a2 2 0 0 1 0-2.83l7.58-7.58a2 2 0 0 1 1.42-.58H18a2 2 0 0 1 2 2v6.42a2 2 0 0 1-.59 1.42Z"/><circle cx="7" cy="7" r="1"/></svg>
+      <h1>价签清晰度检测系统</h1>
+      <span class="tag-pill">价签框检测 · 清晰度分析 · 娃娃遮挡检测</span>
+    </div>
+    <div class="header-actions">
+      <button class="action-btn" id="clear-btn" style="display:none" onclick="clearAll()">清空</button>
+      <button class="action-btn" id="export-btn" style="display:none" onclick="exportReport()">导出 CSV</button>
+    </div>
+  </div>
+
+  <div id="upload-zone">
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#9c9b94" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+    <p class="main">点击选择图片，或拖拽到此处</p>
+    <p class="sub">支持批量上传 JPG / PNG / WEBP，自动检测左下角价签位置与文字清晰度</p>
+  </div>
+  <input type="file" id="file-input" accept="image/*" multiple style="display:none">
+
+  <div class="api-warning" id="api-warning">⚠ AI 遮挡检测服务暂不可用，将仅显示价签清晰度/位置分析结果</div>
+
+  <div class="threshold-box" id="threshold-box" style="display:none">
+    <span style="white-space:nowrap">清晰度阈值</span>
+    <input type="range" id="threshold-slider" min="1" max="100" value="0" oninput="onThresholdChange(this.value)">
+    <span class="val" id="threshold-val">0.0010</span>
+    <span style="white-space:nowrap;color:var(--text-tertiary)">分数低于此值判为模糊</span>
+  </div>
+
+  <div id="summary-section" style="display:none">
+    <div class="summary-bar">
+      <div class="summary-card"><div class="summary-label">已检测</div><div class="summary-val" id="s-total">0</div></div>
+      <div class="summary-card"><div class="summary-label" style="color:#27500A">清晰</div><div class="summary-val" style="color:#3B6D11" id="s-clear">0</div></div>
+      <div class="summary-card"><div class="summary-label" style="color:#a32d2d">模糊</div><div class="summary-val" style="color:#a32d2d" id="s-blur">0</div></div>
+      <div class="summary-card"><div class="summary-label" style="color:#633806">位置有误</div><div class="summary-val" style="color:#633806" id="s-misplaced">0</div></div>
+      <div class="summary-card"><div class="summary-label" style="color:#4B1F79">娃娃遮挡</div><div class="summary-val" style="color:#4B1F79" id="s-occluded">0</div></div>
+    </div>
+  </div>
+
+  <div id="filter-bar" style="display:none">
+    <div class="filter-row">
+      <button class="filter-btn active" onclick="setFilter('all',this)">全部</button>
+      <button class="filter-btn" onclick="setFilter('clear',this)">清晰</button>
+      <button class="filter-btn" onclick="setFilter('blur',this)">模糊</button>
+      <button class="filter-btn" onclick="setFilter('misplaced',this)">位置有误</button>
+      <button class="filter-btn" onclick="setFilter('occluded',this)">娃娃遮挡</button>
+    </div>
+  </div>
+
+  <div class="grid" id="results-grid"></div>
+  <div class="empty-filter" id="empty-filter">此分类下暂无图片</div>
+
+  <footer>清晰度分析与白色价签框识别在浏览器本地完成；娃娃遮挡检测通过服务器调用 AI 视觉模型判断</footer>
+</div>
+
+<script>
+let results = [];
+let currentFilter = 'all';
+let threshold = 0.0010; // 清晰度判定阈值，已根据实测样本校准
+let apiAvailable = true; // 远程遮挡检测服务是否可用
+
+const CROP_W_RATIO = 0.20;
+const CROP_H_RATIO = 0.18;
+const STD_W = 160, STD_H = 120;
+
+document.getElementById('upload-zone').addEventListener('click', () => document.getElementById('file-input').click());
+document.getElementById('file-input').addEventListener('change', function(){ handleFiles(this.files); this.value=''; });
+
+const zone = document.getElementById('upload-zone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+
+function handleFiles(files) {
+  const arr = Array.from(files).filter(f => f.type.startsWith('image/'));
+  if (!arr.length) return;
+  document.getElementById('summary-section').style.display = 'block';
+  document.getElementById('filter-bar').style.display = 'block';
+  document.getElementById('clear-btn').style.display = 'flex';
+  document.getElementById('threshold-box').style.display = 'flex';
+  arr.forEach(processFile);
+}
+
+function processFile(file) {
+  const id = Date.now() + '_' + Math.random().toString(36).slice(2);
+  const reader = new FileReader();
+  reader.onload = e => {
+    results.push({ id, name: file.name, src: e.target.result, status: 'loading', occlusionStatus: 'checking' });
+    renderGrid();
+    const img = new Image();
+    img.onload = () => {
+      const r = analyzeSharpness(img);
+      const tagInfo = detectWhiteTagBox(img, r.cropX, r.cropY, r.cropW, r.cropH);
+      finishAnalysis(id, r, tagInfo);
+      checkOcclusion(id, file, img);
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* 把整张图缩放到合理尺寸后转为 base64，控制传输大小，发给后端做遮挡语义判断 */
+function prepareFullImageBase64(img, maxDim) {
+  let { width: iw, height: ih } = img;
+  let scale = Math.min(1, maxDim / Math.max(iw, ih));
+  const w = Math.round(iw * scale), h = Math.round(ih * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  return dataUrl.split(',')[1];
+}
+
+async function checkOcclusion(id, file, img) {
+  if (!apiAvailable) {
+    const item = results.find(i => i.id === id);
+    if (item) { item.occlusionStatus = 'unavailable'; renderGrid(); updateSummary(); }
+    return;
+  }
+  try {
+    const base64 = prepareFullImageBase64(img, 1024);
+    const resp = await fetch('/api/check-occlusion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageBase64: base64, mediaType: 'image/jpeg' })
+    });
+    if (!resp.ok) throw new Error('API请求失败: ' + resp.status);
+    const data = await resp.json();
+    const item = results.find(i => i.id === id);
+    if (item) {
+      item.occlusionDetected = !!data.occlusion_detected;
+      item.occludedPairs = data.occluded_pairs || [];
+      item.occlusionReason = data.reason || '';
+      item.occlusionStatus = 'done';
+      renderGrid();
+      updateSummary();
+    }
+  } catch (err) {
+    apiAvailable = false;
+    document.getElementById('api-warning').style.display = 'block';
+    const item = results.find(i => i.id === id);
+    if (item) { item.occlusionStatus = 'unavailable'; renderGrid(); updateSummary(); }
+  }
+}
+
+/* ---------- 本地清晰度分析 (FFT 频域，浏览器内完成) ---------- */
+function fft1d(re, im) {
+  const n = re.length;
+  if (n <= 1) return;
+  const evenRe = new Float64Array(n/2), evenIm = new Float64Array(n/2);
+  const oddRe = new Float64Array(n/2), oddIm = new Float64Array(n/2);
+  for (let i = 0; i < n/2; i++) {
+    evenRe[i] = re[2*i]; evenIm[i] = im[2*i];
+    oddRe[i] = re[2*i+1]; oddIm[i] = im[2*i+1];
+  }
+  fft1d(evenRe, evenIm);
+  fft1d(oddRe, oddIm);
+  for (let k = 0; k < n/2; k++) {
+    const ang = -2*Math.PI*k/n;
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    const tre = cos*oddRe[k] - sin*oddIm[k];
+    const tim = sin*oddRe[k] + cos*oddIm[k];
+    re[k] = evenRe[k] + tre; im[k] = evenIm[k] + tim;
+    re[k+n/2] = evenRe[k] - tre; im[k+n/2] = evenIm[k] - tim;
+  }
+}
+function nextPow2(n) { let p = 1; while (p < n) p *= 2; return p; }
+function fft2dMagnitude(gray, h, w) {
+  const H = nextPow2(h), W = nextPow2(w);
+  const re = new Float64Array(H*W), im = new Float64Array(H*W);
+  for (let y = 0; y < h; y++) {
+    const rowRe = new Float64Array(W), rowIm = new Float64Array(W);
+    for (let x = 0; x < w; x++) rowRe[x] = gray[y*w+x];
+    fft1d(rowRe, rowIm);
+    for (let x = 0; x < W; x++) { re[y*W+x] = rowRe[x]; im[y*W+x] = rowIm[x]; }
+  }
+  for (let x = 0; x < W; x++) {
+    const colRe = new Float64Array(H), colIm = new Float64Array(H);
+    for (let y = 0; y < H; y++) { colRe[y] = re[y*W+x]; colIm[y] = im[y*W+x]; }
+    fft1d(colRe, colIm);
+    for (let y = 0; y < H; y++) { re[y*W+x] = colRe[y]; im[y*W+x] = colIm[y]; }
+  }
+  const mag = new Float64Array(H*W);
+  for (let i = 0; i < H*W; i++) mag[i] = Math.sqrt(re[i]*re[i] + im[i]*im[i]);
+  return { mag, H, W };
+}
+function fftShift(mag, H, W) {
+  const out = new Float64Array(H*W);
+  const hh = H/2, hw = W/2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ny = (y + hh) % H, nx = (x + hw) % W;
+    out[ny*W+nx] = mag[y*W+x];
+  }
+  return out;
+}
+function highFreqRatio(grayArr, h, w, threshFrac) {
+  const wy = new Float64Array(h), wx = new Float64Array(w);
+  for (let i = 0; i < h; i++) wy[i] = 0.5 - 0.5*Math.cos(2*Math.PI*i/(h-1));
+  for (let i = 0; i < w; i++) wx[i] = 0.5 - 0.5*Math.cos(2*Math.PI*i/(w-1));
+  const windowed = new Float64Array(h*w);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) windowed[y*w+x] = grayArr[y*w+x]*wy[y]*wx[x];
+  const { mag, H, W } = fft2dMagnitude(windowed, h, w);
+  const shifted = fftShift(mag, H, W);
+  const cy = H/2, cx = W/2;
+  const maxDist = Math.sqrt(cy*cy+cx*cx);
+  let totalE = 0, highE = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = Math.sqrt((y-cy)*(y-cy)+(x-cx)*(x-cx));
+    const v = shifted[y*W+x];
+    const e = v*v;
+    totalE += e;
+    if (d > maxDist*threshFrac) highE += e;
+  }
+  return totalE > 0 ? highE/totalE : 0;
+}
+
+function analyzeSharpness(img) {
+  const iw = img.width, ih = img.height;
+  const cropW = Math.max(20, Math.round(iw * CROP_W_RATIO));
+  const cropH = Math.max(20, Math.round(ih * CROP_H_RATIO));
+  const cropX = 0;
+  const cropY = ih - cropH;
+
+  const dispCanvas = document.createElement('canvas');
+  dispCanvas.width = cropW; dispCanvas.height = cropH;
+  const dctx = dispCanvas.getContext('2d');
+  dctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  const cropThumb = dispCanvas.toDataURL('image/png');
+  const cropBase64 = cropThumb.split(',')[1];
+
+  const stdCanvas = document.createElement('canvas');
+  stdCanvas.width = STD_W; stdCanvas.height = STD_H;
+  const sctx = stdCanvas.getContext('2d');
+  sctx.imageSmoothingEnabled = true;
+  sctx.imageSmoothingQuality = 'high';
+  sctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, STD_W, STD_H);
+  const stdData = sctx.getImageData(0, 0, STD_W, STD_H).data;
+
+  const gray = new Float64Array(STD_W*STD_H);
+  for (let i = 0; i < STD_W*STD_H; i++) {
+    const p = i*4;
+    gray[i] = 0.299*stdData[p] + 0.587*stdData[p+1] + 0.114*stdData[p+2];
+  }
+  const sharpScore = highFreqRatio(gray, STD_H, STD_W, 0.25);
+
+  let briSum = 0;
+  for (let i = 0; i < gray.length; i++) briSum += gray[i];
+  const brightness = Math.round(briSum/gray.length);
+
+  return { sharpScore, brightness, cropThumb, cropBase64, mediaType: 'image/png', cropX, cropY, cropW, cropH, iw, ih };
+}
+
+function finishAnalysis(id, sharpness, tagInfo) {
+  const item = results.find(i => i.id === id);
+  if (item) {
+    Object.assign(item, sharpness, tagInfo, { status: 'done' });
+    renderGrid();
+    updateSummary();
+  }
+}
+
+/* ---------- 本地白色价签框检测 ----------
+   逻辑: 在裁剪区域内找"白色"(高亮度+低饱和度)像素的最大连通色块，
+   若其面积占裁剪区域比例超过阈值，判定为"检测到价签框"；否则判定"位置有误/未检测到价签"。
+*/
+const WHITE_BRIGHTNESS_MIN = 150;   // 判定为白色的最低亮度(0-255)
+const WHITE_SATURATION_MAX = 0.15;  // 判定为白色的最高饱和度(0-1)，越低越接近纯白/浅灰
+const MIN_BLOB_AREA_RATIO = 0.01;   // 最大白色色块需占裁剪区域面积的比例，超过此值才判定"存在价签框"
+
+function detectWhiteTagBox(img, cropX, cropY, cropW, cropH) {
+  // 用标准化尺寸分析，和清晰度分析保持一致的坐标系，避免重复绘制
+  const canvas = document.createElement('canvas');
+  canvas.width = STD_W; canvas.height = STD_H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, STD_W, STD_H);
+  const data = ctx.getImageData(0, 0, STD_W, STD_H).data;
+
+  const w = STD_W, h = STD_H;
+  const whiteMask = new Uint8Array(w*h);
+  for (let i = 0; i < w*h; i++) {
+    const p = i*4;
+    const r = data[p], g = data[p+1], b = data[p+2];
+    const brightness = (r+g+b)/3;
+    const maxC = Math.max(r,g,b), minC = Math.min(r,g,b);
+    const saturation = maxC > 0 ? (maxC-minC)/maxC : 0;
+    whiteMask[i] = (brightness > WHITE_BRIGHTNESS_MIN && saturation < WHITE_SATURATION_MAX) ? 1 : 0;
+  }
+
+  // 连通区域标记 (flood fill, 4邻域)
+  const visited = new Uint8Array(w*h);
+  let largestBlobSize = 0;
+  const stack = [];
+  for (let i = 0; i < w*h; i++) {
+    if (whiteMask[i] === 1 && !visited[i]) {
+      let size = 0;
+      stack.length = 0;
+      stack.push(i);
+      visited[i] = 1;
+      while (stack.length) {
+        const idx = stack.pop();
+        size++;
+        const y = Math.floor(idx/w), x = idx % w;
+        const neighbors = [
+          x>0 ? idx-1 : -1,
+          x<w-1 ? idx+1 : -1,
+          y>0 ? idx-w : -1,
+          y<h-1 ? idx+w : -1
+        ];
+        for (const n of neighbors) {
+          if (n >= 0 && whiteMask[n] === 1 && !visited[n]) {
+            visited[n] = 1;
+            stack.push(n);
+          }
+        }
+      }
+      if (size > largestBlobSize) largestBlobSize = size;
+    }
+  }
+
+  const blobAreaRatio = largestBlobSize / (w*h);
+  const tagPresent = blobAreaRatio >= MIN_BLOB_AREA_RATIO;
+
+  return { blobAreaRatio, tagPresent };
+}
+
+/* ---------- 综合判定逻辑 ----------
+   优先级: 娃娃遮挡(AI判定存在遮挡) > 价签位置有误(未检测到白色价签框) > 模糊(清晰度分数低于阈值) > 清晰
+*/
+function classify(item) {
+  if (item.occlusionStatus === 'done' && item.occlusionDetected === true) return 'occluded';
+  if (item.tagPresent === false) return 'misplaced';
+  return item.sharpScore >= threshold ? 'clear' : 'blur';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderGrid() {
+  const filtered = currentFilter === 'all' ? results : results.filter(r => r.status === 'done' && classify(r) === currentFilter);
+  document.getElementById('empty-filter').style.display = (filtered.length === 0 && results.length > 0) ? 'block' : 'none';
+
+  document.getElementById('results-grid').innerHTML = filtered.map(item => {
+    const name = escapeHtml(item.name);
+    if (item.status === 'loading') {
+      return `<div class="card">
+        <div class="img-wrap"><img src="${item.src}" alt="${name}"></div>
+        <div class="card-body">
+          <div class="card-name" title="${name}">${name}</div>
+          <div class="loading-text"><span class="spinner"></span>检测中...</div>
+        </div>
+      </div>`;
+    }
+
+    const cls = classify(item);
+    const isOccluded = cls === 'occluded';
+    const isMisplaced = cls === 'misplaced';
+    const isClear = cls === 'clear';
+    const boxColor = isOccluded ? '#7C3AED' : (isMisplaced ? '#BA7517' : (isClear ? '#639922' : '#E24B4A'));
+    const leftPct = (item.cropX/item.iw*100).toFixed(2);
+    const topPct = (item.cropY/item.ih*100).toFixed(2);
+    const wPct = (item.cropW/item.iw*100).toFixed(2);
+    const hPct = (item.cropH/item.ih*100).toFixed(2);
+
+    let badgeHtml;
+    if (isOccluded) {
+      badgeHtml = `<span class="badge badge-occluded">⚠ 娃娃间有遮挡</span>`;
+    } else if (isMisplaced) {
+      badgeHtml = `<span class="badge badge-misplaced">⚠ 价签位置有误</span>`;
+    } else if (isClear) {
+      badgeHtml = `<span class="badge badge-clear">✓ 价签清晰</span>`;
+    } else {
+      badgeHtml = `<span class="badge badge-blur">✕ 价签模糊</span>`;
+    }
+
+    let tagStatusLine = '';
+    if (isMisplaced && !isOccluded) {
+      tagStatusLine = `<div class="error-text">⚠ 未检测到白色价签框（白色色块占比 ${(item.blobAreaRatio*100).toFixed(1)}%，需≥${(MIN_BLOB_AREA_RATIO*100).toFixed(0)}%）</div>`;
+    } else if (!isOccluded) {
+      tagStatusLine = `<div class="score-mini">白色价签框面积占比：${(item.blobAreaRatio*100).toFixed(1)}%</div>`;
+    }
+
+    let occlusionLine = '';
+    if (item.occlusionStatus === 'checking') {
+      occlusionLine = `<div class="score-mini">遮挡检测中...</div>`;
+    } else if (item.occlusionStatus === 'unavailable') {
+      occlusionLine = `<div class="error-text">⚠ 遮挡检测服务暂不可用</div>`;
+    } else if (item.occlusionStatus === 'done') {
+      if (item.occlusionDetected) {
+        const pairsText = (item.occludedPairs && item.occludedPairs.length)
+          ? item.occludedPairs.map(p => escapeHtml(p)).join('；')
+          : escapeHtml(item.occlusionReason || '');
+        occlusionLine = `<div class="error-text">⚠ ${pairsText}</div>`;
+      } else {
+        occlusionLine = `<div class="score-mini">娃娃间无遮挡</div>`;
+      }
+    }
+
+    return `<div class="card">
+      <div class="img-wrap">
+        <img src="${item.src}" alt="${name}">
+        <div class="crop-box" style="left:${leftPct}%;top:${topPct}%;width:${wPct}%;height:${hPct}%;border-color:${boxColor}"></div>
+      </div>
+      <div class="card-body">
+        <div class="card-name" title="${name}">${name}</div>
+        <div class="result-row">
+          <div class="crop-thumb"><img src="${item.cropThumb}" alt="价签区域裁剪"></div>
+          ${badgeHtml}
+        </div>
+        <div class="score-mini">高频纹理分数：${item.sharpScore.toFixed(4)}（阈值 ${threshold.toFixed(4)}）<br>区域亮度：${item.brightness}</div>
+        ${tagStatusLine}
+        ${occlusionLine}
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('export-btn').style.display = results.length > 0 ? 'flex' : 'none';
+}
+
+function updateSummary() {
+  const done = results.filter(r => r.status === 'done');
+  document.getElementById('s-total').textContent = results.length;
+  document.getElementById('s-clear').textContent = done.filter(r => classify(r) === 'clear').length;
+  document.getElementById('s-blur').textContent = done.filter(r => classify(r) === 'blur').length;
+  document.getElementById('s-misplaced').textContent = done.filter(r => classify(r) === 'misplaced').length;
+  document.getElementById('s-occluded').textContent = done.filter(r => classify(r) === 'occluded').length;
+}
+
+function sliderToThreshold(v) {
+  const minLog = Math.log(0.0001), maxLog = Math.log(0.05);
+  const t = (v-1)/99;
+  return Math.exp(minLog + t*(maxLog-minLog));
+}
+function thresholdToSlider(th) {
+  const minLog = Math.log(0.0001), maxLog = Math.log(0.05);
+  const t = (Math.log(th) - minLog) / (maxLog - minLog);
+  return Math.round(t*99 + 1);
+}
+document.getElementById('threshold-slider').value = thresholdToSlider(threshold);
+
+function onThresholdChange(v) {
+  threshold = sliderToThreshold(parseInt(v));
+  document.getElementById('threshold-val').textContent = threshold.toFixed(4);
+  renderGrid();
+  updateSummary();
+}
+
+function setFilter(f, btn) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderGrid();
+}
+
+function clearAll() {
+  results = [];
+  currentFilter = 'all';
+  apiAvailable = true;
+  document.getElementById('api-warning').style.display = 'none';
+  document.getElementById('results-grid').innerHTML = '';
+  document.getElementById('summary-section').style.display = 'none';
+  document.getElementById('filter-bar').style.display = 'none';
+  document.getElementById('clear-btn').style.display = 'none';
+  document.getElementById('export-btn').style.display = 'none';
+  document.getElementById('threshold-box').style.display = 'none';
+  document.getElementById('empty-filter').style.display = 'none';
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector('.filter-btn').classList.add('active');
+}
+
+function exportReport() {
+  const done = results.filter(r => r.status === 'done');
+  const rows = ['文件名,判定结果,高频纹理分数,阈值,区域亮度,白色色块面积占比(%),遮挡检测说明',
+    ...done.map(r => {
+      const cls = classify(r);
+      const labelMap = { clear: '清晰', blur: '模糊', misplaced: '位置有误', occluded: '娃娃遮挡' };
+      const label = labelMap[cls] || cls;
+      const occlusionNote = r.occlusionStatus === 'done'
+        ? (r.occlusionDetected ? (r.occludedPairs||[]).join('；') || r.occlusionReason : '无遮挡')
+        : '未检测';
+      return `"${r.name.replace(/"/g,'""')}",${label},${r.sharpScore.toFixed(6)},${threshold.toFixed(6)},${r.brightness},${(r.blobAreaRatio*100).toFixed(2)},"${occlusionNote.replace(/"/g,'""')}"`;
+    })];
+  const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '价签检测报告.csv';
+  a.click();
+}
+</script>
+</body>
+</html>

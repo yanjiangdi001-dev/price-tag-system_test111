@@ -1,0 +1,6 @@
+{
+  "name": "price-tag-clarity-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "价签清晰度/位置检测 + 娃娃遮挡检测系统"
+}
